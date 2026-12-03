@@ -35,16 +35,12 @@ export function CompanyDetail() {
   );
 
   const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
 
   useEffect(() => {
-    if (company) {
-      setName(company.name);
-      setSlug(company.slug);
-    }
-  }, [company?.id, company?.name, company?.slug]);
+    if (company) setName(company.name);
+  }, [company?.id, company?.name]);
 
   const refresh = () => {
     utils.companies.getById.invalidate({ id: companyId });
@@ -137,7 +133,7 @@ export function CompanyDetail() {
 
   const canManage = company.canManage;
   const stats = company.stats;
-  const dirty = name.trim() !== company.name || slug.trim() !== company.slug;
+  const dirty = name.trim().length >= 2 && name.trim() !== company.name;
 
   return (
     <div className="space-y-4">
@@ -151,7 +147,6 @@ export function CompanyDetail() {
             {company.name}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>/{company.slug}</span>
             <Badge variant={company.userRole === "member" ? "secondary" : "default"}>
               Você: {ROLE_LABELS[company.userRole] ?? company.userRole}
             </Badge>
@@ -385,10 +380,6 @@ export function CompanyDetail() {
                 <Label htmlFor="company-name">Nome</Label>
                 <Input id="company-name" value={name} disabled={!canManage} onChange={(e) => setName(e.target.value)} />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="company-slug">Slug (URL)</Label>
-                <Input id="company-slug" value={slug} disabled={!canManage} onChange={(e) => setSlug(e.target.value)} />
-              </div>
               <p className="text-xs text-muted-foreground">
                 Criada em {new Date(company.createdAt).toLocaleDateString("pt-BR")}
               </p>
@@ -397,11 +388,7 @@ export function CompanyDetail() {
                   className="w-full"
                   disabled={!dirty || update.isPending}
                   onClick={() =>
-                    update.mutate({
-                      id: companyId,
-                      name: name.trim() !== company.name ? name.trim() : undefined,
-                      slug: slug.trim() !== company.slug ? slug.trim() : undefined,
-                    })
+                    update.mutate({ id: companyId, name: name.trim() })
                   }
                 >
                   <Save className="mr-2 h-4 w-4" /> Salvar

@@ -22,7 +22,7 @@ import { sanitizeMarkdownMermaid } from "@shared/mermaid-sanitize";
 const SOURCE_TYPE_NAMES: Record<string, string> = {
   code_repo: "código",
   document: "documento",
-  story: "user story",
+  story: "user story / work item",
   miro_board: "Miro",
 };
 
@@ -483,7 +483,9 @@ export const knowledgeChatRouter = router({
         url:
           chunk.source_type === "code_repo" && chunk.metadata?.repo && chunk.metadata?.filePath
             ? githubBlobUrl(chunk.metadata.repo, chunk.metadata.commit || chunk.metadata.branch || "HEAD", chunk.metadata.filePath, chunk.metadata.startLine, chunk.metadata.endLine)
-            : null,
+            : chunk.metadata?.fileType === "azure_work_item" && typeof chunk.metadata.url === "string"
+              ? chunk.metadata.url
+              : null,
       }));
       
       // Save assistant response with citations

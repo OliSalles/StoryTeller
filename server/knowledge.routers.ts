@@ -252,6 +252,59 @@ export const knowledgeRouter = router({
     }),
 
   /**
+   * Importa work items de um projeto do Azure DevOps da empresa como fonte (admin/owner).
+   * Usa a conexão Azure DevOps da empresa; o token nunca sai do servidor.
+   */
+  importAzureWorkItems: tenantProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        areaPath: z.string().trim().max(300).optional(),
+        iterationPath: z.string().trim().max(300).optional(),
+        maxItems: z.number().int().min(1).max(5000).optional(),
+        name: z.string().trim().max(200).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertCanManageKnowledge(ctx);
+      const azure = await import("./azureDevOps-improved");
+      const credentials = await azure.getCredentials(ctx.tenant.companyId);
+      if (!credentials?.pat) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Configure a conexão com o Azure DevOps no detalhe da empresa antes de importar.",
+        });
+      }
+      const project = await azure.getCompanyProject(ctx.tenant.companyId, input.projectId);
+      if (!project) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Projeto do Azure DevOps não encontrado nesta empresa" });
+      }
+
+      const filters = [input.areaPath, input.iterationPath].filter(Boolean).join(" · ");
+      const sourceId = await knowledgeDb.createKnowledgeSource({
+        companyId: ctx.tenant.companyId,
+        name: input.name || `Azure DevOps: ${project.name}${filters ? ` (${filters})` : ""}`,
+        type: "story",
+        status: "pending",
+        createdBy: ctx.user.id,
+        metadata: {
+          kind: "azure",
+          projectId: project.id,
+          projectName: project.name,
+          organization: credentials.organization,
+          areaPath: input.areaPath || null,
+          iterationPath: input.iterationPath || null,
+          maxItems: input.maxItems ?? null,
+        },
+      });
+
+      processKnowledgeSource(sourceId).catch((error) => {
+        console.error(`[Knowledge] Falha ao importar work items do Azure (fonte ${sourceId}):`, error);
+      });
+      return { sourceId };
+    }),
+
+  /**
    * List knowledge sources for company
    */
   listSources: tenantProcedure

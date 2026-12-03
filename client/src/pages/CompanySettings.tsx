@@ -13,8 +13,6 @@ import { setActiveCompanyId } from "../lib/active-company";
 export function CompanySettings() {
   const [, setLocation] = useLocation();
   const [newCompanyName, setNewCompanyName] = useState("");
-  const [newCompanySlug, setNewCompanySlug] = useState("");
-
   const utils = trpc.useUtils();
   
   // Queries
@@ -28,7 +26,6 @@ export function CompanySettings() {
       await utils.invalidate();
       toast.success(`Empresa ${res.name} criada e em uso agora`);
       setNewCompanyName("");
-      setNewCompanySlug("");
       setLocation(`/company/${res.companyId}`);
     },
     onError: (error) => {
@@ -37,11 +34,11 @@ export function CompanySettings() {
   });
 
   const handleCreateCompany = () => {
-    if (!newCompanyName || !newCompanySlug) {
-      toast.error("Preencha nome e slug");
+    if (newCompanyName.trim().length < 2) {
+      toast.error("Preencha o nome da empresa");
       return;
     }
-    createCompany.mutate({ name: newCompanyName, slug: newCompanySlug });
+    createCompany.mutate({ name: newCompanyName.trim() });
   };
 
   return (
@@ -62,33 +59,17 @@ export function CompanySettings() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="company-name">Nome da Empresa</Label>
-                <Input
-                  id="company-name"
-                  placeholder="Minha Empresa"
-                  value={newCompanyName}
-                  onChange={(e) => {
-                    setNewCompanyName(e.target.value);
-                    // Auto-generate slug
-                    const slug = e.target.value
-                      .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, '-')
-                      .replace(/^-|-$/g, '');
-                    setNewCompanySlug(slug);
-                  }}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="company-slug">Slug (URL)</Label>
-                <Input
-                  id="company-slug"
-                  placeholder="minha-empresa"
-                  value={newCompanySlug}
-                  onChange={(e) => setNewCompanySlug(e.target.value)}
-                />
-              </div>
+            <div className="max-w-md space-y-2">
+              <Label htmlFor="company-name">Nome da Empresa</Label>
+              <Input
+                id="company-name"
+                placeholder="Minha Empresa"
+                value={newCompanyName}
+                onChange={(e) => setNewCompanyName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleCreateCompany();
+                }}
+              />
             </div>
             <Button
               onClick={handleCreateCompany}
@@ -115,12 +96,7 @@ export function CompanySettings() {
                     href={`/company/${company.id}`}
                     className="flex items-center justify-between gap-3 p-3 border rounded-lg transition-colors hover:bg-muted/50"
                   >
-                    <div>
-                      <h3 className="font-semibold">{company.name}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        /{company.slug}
-                      </p>
-                    </div>
+                    <h3 className="font-semibold">{company.name}</h3>
                     <div className="flex items-center gap-2">
                       {currentCompany?.id === company.id && (
                         <Badge variant="outline">Em uso</Badge>

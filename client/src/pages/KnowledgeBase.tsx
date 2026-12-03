@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { ArrowLeft, FileText, Upload, Database, RefreshCw, Trash2, Eye, Search, Wrench, Plug, Lock } from "lucide-react";
 import { Link } from "wouter";
 import { KnowledgeConnections } from "../components/KnowledgeConnections";
+import { AzureWorkItemsImport } from "../components/AzureWorkItemsImport";
 import { Switch } from "../components/ui/switch";
 import { Checkbox } from "../components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
@@ -331,10 +332,14 @@ export function KnowledgeBase() {
                     {ingestStories.isPending ? "Processando..." : "Ingerir Stories"}
                   </Button>
                   <p className="text-sm text-muted-foreground mt-2">
-                    Isso irá processar todas as stories criadas na empresa
+                    Isso irá processar todas as stories geradas no Story Teller pela empresa
                   </p>
                 </CardContent>
               </Card>
+
+              <div className="md:col-span-2">
+                <AzureWorkItemsImport companyId={currentCompany?.id} />
+              </div>
             </div>
           </TabsContent>
 
@@ -455,11 +460,17 @@ export function KnowledgeBase() {
                                     <Eye className="h-4 w-4" />
                                   </Button>
                                   {canManage && (source.status === 'completed' ||
-                                    (source.status === 'failed' && (source.metadata as any)?.kind === "git")) && (
+                                    (source.status === 'failed' && ["git", "azure"].includes((source.metadata as any)?.kind))) && (
                                     <Button
                                       size="sm"
                                       variant="ghost"
-                                      title={(source.metadata as any)?.kind === "git" ? "Reindexar (buscar versão mais nova do repositório)" : "Reindexar"}
+                                      title={
+                                        (source.metadata as any)?.kind === "git"
+                                          ? "Reindexar (buscar versão mais nova do repositório)"
+                                          : (source.metadata as any)?.kind === "azure"
+                                            ? "Reindexar (buscar os work items atuais do Azure DevOps)"
+                                            : "Reindexar"
+                                      }
                                       aria-label="Reindexar"
                                       onClick={() => reindexSource.mutate({ sourceId: source.id })}
                                     >

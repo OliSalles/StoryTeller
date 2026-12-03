@@ -6,7 +6,9 @@ import { Textarea } from "../components/ui/textarea";
 import { ScrollArea } from "../components/ui/scroll-area";
 import { Badge } from "../components/ui/badge";
 import { toast } from "sonner";
-import { Send, Bot, User, FileText, Plus, MessageSquare, Pencil, Trash2, Check, X, History } from "lucide-react";
+import { Send, Bot, User, FileText, Plus, MessageSquare, Pencil, Trash2, Check, X, History, Download } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import { conversationToMarkdown, exportFileName } from "@shared/chat-export";
 import { Streamdown } from "streamdown";
 import { KnowledgeSourceViewer } from "../components/KnowledgeSourceViewer";
 import { MermaidFallback } from "../components/MermaidFallback";
@@ -55,6 +57,50 @@ function groupCitations(citations: Citation[]) {
 }
 
 type ChatMessage = { role: string; content: string; citations?: Citation[] | null };
+
+function downloadMarkdown(title: string, messages: ChatMessage[]) {
+  const blob = new Blob([conversationToMarkdown(title, messages)], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = exportFileName(title, "md");
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Abre a conversa já renderizada (tabelas, diagramas) numa janela própria para salvar em PDF */
+function printConversation(title: string, transcript: HTMLElement | null) {
+  if (!transcript) return;
+  const win = window.open("", "_blank");
+  if (!win) {
+    toast.error("O navegador bloqueou a janela. Permita pop-ups para exportar em PDF.");
+    return;
+  }
+  const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((el) => el.outerHTML)
+    .join("\n");
+  const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escape(title)}</title>
+<base href="${window.location.origin}/">${styles}
+<style>
+  body { background: #fff; color: #111; padding: 24px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .export-header { margin-bottom: 16px; border-bottom: 1px solid #ddd; padding-bottom: 8px; }
+  .knowledge-answer button, [data-export-hide] { display: none !important; }
+  @media print { body { padding: 0; } .space-y-2 { break-inside: avoid-page; } }
+</style></head><body>
+<div class="export-header"><h1 style="font-size:20px;font-weight:600">${escape(title)}</h1>
+<p style="font-size:12px;color:#666">Exportado do Story Teller em ${new Date().toLocaleString("pt-BR")}</p></div>
+${transcript.outerHTML}
+</body></html>`);
+  win.document.close();
+  const links = Array.from(win.document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  Promise.all(
+    links.map((l) => (l.sheet ? Promise.resolve() : new Promise<void>((r) => { l.onload = l.onerror = () => r(); })))
+  ).then(() => {
+    win.focus();
+    win.print();
+  });
+}
 
 type SessionItem = { id: number; title: string | null; updatedAt: string | Date; createdAt: string | Date };
 
@@ -191,6 +237,7 @@ export function KnowledgeChat() {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const [viewing, setViewing] = useState<{ id: number; name: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [loadingSession, setLoadingSession] = useState(false);
@@ -384,6 +431,24 @@ export function KnowledgeChat() {
                   <Trash2 className="mr-1 h-3.5 w-3.5" />
                   Excluir
                 </Button>
+                {messages.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="ghost">
+                        <Download className="mr-1 h-3.5 w-3.5" />
+                        Exportar
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => downloadMarkdown(activeTitle || "Conversa", messages)}>
+                        Markdown (.md)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => printConversation(activeTitle || "Conversa", transcriptRef.current)}>
+                        PDF (imprimir / salvar como PDF)
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
                 <Button size="sm" variant="ghost" onClick={startNewConversation}>
                   <Plus className="mr-1 h-3.5 w-3.5" />
                   Nova
@@ -405,7 +470,8 @@ export function KnowledgeChat() {
                   </div>
                 </div>
               ) : (
-                messages.map((msg, idx) => (
+                <div ref={transcriptRef} className="space-y-4">
+                {messages.map((msg, idx) => (
                   <div key={idx} className="space-y-2">
                     <div className={`flex gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
                       <div
@@ -437,7 +503,9 @@ export function KnowledgeChat() {
 
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="ml-11 space-y-1">
-                        <p className="text-xs text-muted-foreground">Fontes consultadas (clique para ver os trechos):</p>
+                        <p className="text-xs text-muted-foreground">
+                          Fontes consultadas<span data-export-hide> (clique para ver os trechos)</span>:
+                        </p>
                         <div className="flex flex-wrap gap-2">
                           {groupCitations(msg.citations).map((group) => (
                             <button
@@ -479,7 +547,8 @@ export function KnowledgeChat() {
                       </div>
                     )}
                   </div>
-                ))
+                ))}
+                </div>
               )}
 
               {busy && (

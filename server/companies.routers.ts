@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, tenantProcedure, router } from "./_core/trpc";
@@ -70,6 +71,27 @@ async function guardNotOwner(companyId: number, userId: number, message: string)
   }
 }
 
+/** Identificador interno da empresa, gerado do nome (o usuário não vê nem edita) */
+export function slugifyCompanyName(name: string): string {
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return base.length >= 2 ? base : "empresa";
+}
+
+async function uniqueCompanySlug(name: string): Promise<string> {
+  const base = slugifyCompanyName(name);
+  for (let n = 1; n < 1000; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    if (!(await knowledgeDb.getCompanyBySlug(candidate))) return candidate;
+  }
+  return `${base}-${randomBytes(4).toString("hex")}`;
+}
+
 export const companiesRouter = router({
   /**
    * Create a new company
@@ -77,24 +99,14 @@ export const companiesRouter = router({
   create: protectedProcedure
     .input(
       z.object({
-        name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres"),
-        slug: z.string().min(2, "Slug deve ter no mínimo 2 caracteres").regex(/^[a-z0-9-]+$/, "Slug deve conter apenas letras minúsculas, números e hífens"),
+        name: z.string().trim().min(2, "Nome deve ter no mínimo 2 caracteres"),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      // Check if slug is already taken
-      const existing = await knowledgeDb.getCompanyBySlug(input.slug);
-      if (existing) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Este slug já está em uso. Por favor, escolha outro.",
-        });
-      }
-      
-      // Create company
+      const slug = await uniqueCompanySlug(input.name);
       const companyId = await knowledgeDb.createCompany({
         name: input.name,
-        slug: input.slug,
+        slug,
         ownerId: ctx.user.id,
       });
       
@@ -105,7 +117,7 @@ export const companiesRouter = router({
         role: 'owner',
       });
       
-      return { companyId, name: input.name, slug: input.slug };
+      return { companyId, name: input.name, slug };
     }),
 
   /**
@@ -165,24 +177,11 @@ export const companiesRouter = router({
     .input(
       z.object({
         id: z.number(),
-        name: z.string().min(2).optional(),
-        slug: z.string().min(2).regex(/^[a-z0-9-]+$/).optional(),
+        name: z.string().trim().min(2, "Nome deve ter no mínimo 2 caracteres").optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       await guardCompanyAdmin(ctx.user.id, input.id);
-      
-      // If slug is being changed, check availability
-      if (input.slug) {
-        const existing = await knowledgeDb.getCompanyBySlug(input.slug);
-        if (existing && existing.id !== input.id) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Este slug já está em uso",
-          });
-        }
-      }
-      
       const { id, ...data } = input;
       return knowledgeDb.updateCompany(id, data);
     }),

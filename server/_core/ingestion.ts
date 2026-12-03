@@ -327,7 +327,8 @@ export async function ingestTextContent(
   let merged = 0;
   const exactThreshold = dedupThreshold();
   const aiThreshold = exactThreshold === null ? null : aiMergeThreshold(exactThreshold);
-  const dedupe = metadata.fileType !== "code" && exactThreshold !== null;
+  // Código e work items do Azure são registros distintos: não mesclar com trechos parecidos
+  const dedupe = metadata.fileType !== "code" && metadata.fileType !== "azure_work_item" && exactThreshold !== null;
   let source: Awaited<ReturnType<typeof knowledgeDb.getKnowledgeSourceById>> | null = null;
   const loadSource = async () => (source ??= (await knowledgeDb.getKnowledgeSourceById(sourceId)) ?? null);
   
@@ -532,6 +533,10 @@ export async function processKnowledgeSource(
         source.metadata,
         onProgress
       );
+    } else if (source.type === 'story' && (source.metadata as any)?.kind === 'azure') {
+      // Work items de um projeto do Azure DevOps da empresa
+      const { ingestAzureWorkItems } = await import('./azure-ingestion');
+      await ingestAzureWorkItems(sourceId, source.companyId, source.metadata as any, onProgress);
     } else if (source.type === 'story') {
       // Process user stories
       await ingestUserStories(

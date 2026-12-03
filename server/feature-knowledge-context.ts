@@ -13,7 +13,7 @@ import {
 const SOURCE_TYPE_NAMES: Record<string, string> = {
   code_repo: "código",
   document: "documento",
-  story: "user story",
+  story: "user story / work item",
   miro_board: "Miro",
 };
 
@@ -116,6 +116,7 @@ Use estes trechos para:
 - Usar os mesmos termos de negócio, regras e processos já documentados
 - Reaproveitar e citar o que já existe no sistema (telas, entidades, serviços, endpoints, arquivos) nas descrições${knowledge.codeChunks > 0 ? " e nas tasks técnicas" : ""}
 - Apontar nas stories e critérios de aceite as integrações e regras existentes que a feature precisa respeitar
+- Quando houver work items já cadastrados no Azure DevOps (ex.: "User Story #123") cobrindo parte do pedido, não crie histórias repetidas: mencione o número do item existente na descrição e foque as novas histórias no que ainda falta
 - Não invente nomes de arquivos, classes ou regras que não estejam no contexto ou no pedido
 - Ignore trechos que não tenham relação com o pedido
 
@@ -128,6 +129,7 @@ Use these excerpts to:
 - Use the same business terms, rules and processes already documented
 - Reuse and reference what already exists in the system (screens, entities, services, endpoints, files) in the descriptions${knowledge.codeChunks > 0 ? " and technical tasks" : ""}
 - Point out in stories and acceptance criteria the existing integrations and rules the feature must respect
+- When Azure DevOps work items already cover part of the request (e.g. "User Story #123"), do not create duplicate stories: mention the existing item number in the description and focus new stories on what is still missing
 - Do not invent file, class or rule names that are not in the context or the request
 - Ignore excerpts unrelated to the request
 
