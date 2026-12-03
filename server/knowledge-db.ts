@@ -142,7 +142,15 @@ export async function updateCompany(id: number, data: Partial<InsertCompany>) {
 export async function deleteCompany(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  
+
+  // features.company_id pode existir (migração antiga) com ON DELETE CASCADE: as features são de quem gerou, não somem com a empresa
+  try {
+    await db.execute(sql`UPDATE features SET company_id = NULL WHERE company_id = ${id}`);
+  } catch (error: any) {
+    const code = error?.code ?? error?.cause?.code;
+    if (code !== "42703" && code !== "42P01") throw error;
+  }
+
   await db.delete(companies).where(eq(companies.id, id));
 }
 

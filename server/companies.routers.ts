@@ -193,9 +193,18 @@ export const companiesRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       await guardCompanyOwner(ctx.user.id, input.id);
-      
+
+      const myCompanies = await knowledgeDb.getCompaniesByUserId(ctx.user.id);
+      if (myCompanies.length <= 1) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Esta é a sua única empresa. Crie ou entre em outra empresa antes de excluir esta.",
+        });
+      }
+
       await knowledgeDb.deleteCompany(input.id);
-      return { success: true };
+      const nextCompanyId = myCompanies.find((c) => c.id !== input.id)?.id ?? null;
+      return { success: true, nextCompanyId };
     }),
 
   /**

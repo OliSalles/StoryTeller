@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { trpc } from "../lib/trpc";
-import { setActiveCompanyId } from "../lib/active-company";
+import { getActiveCompanyId, setActiveCompanyId } from "../lib/active-company";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -102,6 +102,17 @@ export function CompanyDetail() {
     onSuccess: () => {
       toast.success("Propriedade transferida. Você agora é administrador.");
       refresh();
+    },
+    onError,
+  });
+
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const deleteCompany = trpc.companies.delete.useMutation({
+    onSuccess: async (res) => {
+      if (getActiveCompanyId() === companyId || company?.isActive) setActiveCompanyId(res.nextCompanyId);
+      toast.success(`Empresa ${company?.name ?? ""} excluída`);
+      setLocation("/company/settings");
+      await utils.invalidate();
     },
     onError,
   });
@@ -430,6 +441,49 @@ export function CompanyDetail() {
             <Button variant="outline" onClick={useThisCompany}>
               Usar esta empresa
             </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {canManage && (
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-4 w-4" /> Excluir empresa
+            </CardTitle>
+            <CardDescription>
+              Apaga a empresa, a base de conhecimento (fontes, trechos e conexões), as conversas do chat, a conexão Azure DevOps,
+              os convites e o vínculo dos funcionários. As features já geradas continuam com quem as criou. Não dá para desfazer.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {company.isOwner ? (
+              <div className="flex flex-col gap-2 md:flex-row md:items-end">
+                <div className="flex-1 space-y-2">
+                  <Label htmlFor="delete-confirm">
+                    Para confirmar, digite o nome da empresa: <strong>{company.name}</strong>
+                  </Label>
+                  <Input
+                    id="delete-confirm"
+                    value={deleteConfirm}
+                    onChange={(e) => setDeleteConfirm(e.target.value)}
+                    placeholder={company.name}
+                  />
+                </div>
+                <Button
+                  variant="destructive"
+                  disabled={deleteConfirm.trim() !== company.name || deleteCompany.isPending}
+                  onClick={() => deleteCompany.mutate({ id: companyId })}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  {deleteCompany.isPending ? "Excluindo..." : "Excluir empresa"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Só o proprietário da empresa pode excluí-la. Peça a ele, ou peça para ele transferir a propriedade para você.
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
