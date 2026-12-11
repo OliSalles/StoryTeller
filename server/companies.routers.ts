@@ -7,6 +7,7 @@ import { getUserByEmail } from "./db";
 import { guardCompanyAccess, guardCompanyAdmin, guardCompanyOwner } from "./_core/tenant-guard";
 import { ENV } from "./_core/env";
 import { escapeHtml, sendMail } from "./_core/mailer";
+import * as subscriptionDb from "./subscriptions";
 
 const LAST_ADMIN_MESSAGE = "A empresa precisa ter pelo menos 1 administrador. Promova outro membro antes.";
 
@@ -218,7 +219,39 @@ export const companiesRouter = router({
       await guardCompanyAccess(ctx.user.id, input.companyId);
       const company = await knowledgeDb.getCompanyById(input.companyId);
       const members = await knowledgeDb.getCompanyMembers(input.companyId);
-      return members.map((m) => ({ ...m, role: m.userId === company?.ownerId ? ("owner" as const) : m.role }));
+      const userIds = members.map((m) => m.userId);
+      const [subs, adminIds, topPlan] = await Promise.all([
+        subscriptionDb.getEntitledSubscriptionsWithPlan(userIds),
+        subscriptionDb.getAdminUserIds(userIds),
+        subscriptionDb.getTopPlan(),
+      ]);
+      const best = new Map<number, { price: number; name: string; displayName: string; complimentary: boolean }>();
+      for (const row of subs) {
+        const price = row.plan?.priceMonthly ?? -1;
+        const current = best.get(row.subscription.userId);
+        if (current && current.price >= price) continue;
+        best.set(row.subscription.userId, {
+          price,
+          name: row.plan?.name ?? "free",
+          displayName: row.plan?.displayName ?? "Gratuito",
+          complimentary: !row.subscription.stripeCustomerId && !row.subscription.stripeSubscriptionId,
+        });
+      }
+      const systemAdmins = new Set(adminIds);
+      return members.map((m) => {
+        const sub = best.get(m.userId);
+        const adminOutranks = systemAdmins.has(m.userId) && (topPlan?.priceMonthly ?? 0) > (sub?.price ?? -1);
+        const subscription = adminOutranks
+          ? { name: topPlan?.name ?? "business", displayName: topPlan?.displayName ?? "Business", complimentary: false }
+          : sub
+            ? { name: sub.name, displayName: sub.displayName, complimentary: sub.name !== "free" && sub.complimentary }
+            : { name: "free", displayName: "Gratuito", complimentary: false };
+        return {
+          ...m,
+          role: m.userId === company?.ownerId ? ("owner" as const) : m.role,
+          subscription,
+        };
+      });
     }),
 
   /**

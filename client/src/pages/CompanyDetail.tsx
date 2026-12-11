@@ -214,6 +214,7 @@ export function CompanyDetail() {
                   <TableRow>
                     <TableHead>Nome</TableHead>
                     <TableHead className="hidden md:table-cell">Email</TableHead>
+                    <TableHead>Assinatura</TableHead>
                     <TableHead>Nível</TableHead>
                     <TableHead className="w-[1%] text-right">Ações</TableHead>
                   </TableRow>
@@ -230,6 +231,14 @@ export function CompanyDetail() {
                           <p className="text-xs text-muted-foreground md:hidden">{m.userEmail}</p>
                         </TableCell>
                         <TableCell className="hidden text-muted-foreground md:table-cell">{m.userEmail}</TableCell>
+                        <TableCell>
+                          <Badge variant={m.subscription.name === "free" ? "secondary" : "outline"}>
+                            {m.subscription.displayName}
+                          </Badge>
+                          {m.subscription.complimentary && (
+                            <p className="mt-1 text-xs text-muted-foreground">teste, sem cobrança</p>
+                          )}
+                        </TableCell>
                         <TableCell>
                           {isOwner || !canManage ? (
                             <Badge variant={m.role === "member" ? "secondary" : "default"}>
