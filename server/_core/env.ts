@@ -12,7 +12,7 @@ export const ENV = {
   stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   appUrl: process.env.APP_URL ?? "http://localhost:5173",
-  // Email / SendGrid
-  sendgridApiKey: process.env.SENDGRID_API_KEY ?? "",
+  // Email / Resend. MAIL_FROM precisa ser um domínio verificado no Resend.
+  resendApiKey: process.env.RESEND_API_KEY ?? "",
   mailFrom: process.env.MAIL_FROM ?? "",
 };

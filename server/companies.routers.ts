@@ -29,6 +29,7 @@ async function sendInviteEmail(
   const role = ROLE_NAMES[invite.role];
   return sendMail({
     to: invite.email,
+    idempotencyKey: `company-invite/${invite.token}/${Date.now()}`,
     subject: `${inviterName} convidou você para ${companyName} no Story Teller`,
     text: `${inviterName} convidou você para entrar na empresa ${companyName} no Story Teller como ${role}.\n\nCrie sua conta com este email para entrar automaticamente: ${url}\n\nSua conta terá a sua própria assinatura (começa no plano gratuito).`,
     html: emailLayout(
@@ -46,6 +47,7 @@ async function sendAddedEmail(email: string, companyName: string, inviterName: s
   const url = `${ENV.appUrl}/login`;
   return sendMail({
     to: email,
+    idempotencyKey: `company-member-added/${email}/${Date.now()}`,
     subject: `Você agora faz parte de ${companyName} no Story Teller`,
     text: `${inviterName} adicionou você à empresa ${companyName} no Story Teller. Entre para acessar: ${url}`,
     html: emailLayout(
