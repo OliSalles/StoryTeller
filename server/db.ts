@@ -1,4 +1,4 @@
-import { eq, desc, and, or } from "drizzle-orm";
+import { eq, desc, and, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pkg from 'pg';
 const { Pool } = pkg;
@@ -163,7 +163,11 @@ export async function getUserByEmail(email: string) {
 
   try {
     const normalizedEmail = email.trim().toLowerCase();
-    const result = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
+    const result = await db
+      .select()
+      .from(users)
+      .where(sql`lower(${users.email}) = ${normalizedEmail}`)
+      .limit(1);
     return result.length > 0 ? result[0] : undefined;
   } catch (error) {
     console.error("[Database] Error in getUserByEmail:", error);

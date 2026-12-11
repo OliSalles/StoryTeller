@@ -65,10 +65,10 @@ export default function ForgotPassword() {
               <CheckCircle2 className="h-16 w-16 text-green-500" />
             </div>
             <CardTitle className="text-2xl text-center">
-              Email Enviado!
+              Verifique seu email
             </CardTitle>
             <CardDescription className="text-center">
-              Se o email existir no sistema, você receberá instruções para resetar sua senha.
+              Se esse email tiver uma conta, as instruções de reset chegam em alguns minutos. Confira também o spam.
             </CardDescription>
           </CardHeader>
           
