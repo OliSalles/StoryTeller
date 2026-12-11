@@ -134,7 +134,7 @@ function CurrentPlan({ onSeePlans }: { onSeePlans: () => void }) {
           </CardTitle>
           <CardDescription>
             {isFreePlan ? "Você está no plano gratuito" : plan.displayName}
-            {isComplimentary ? " · liberado sem cobrança" : ""}
+            {isComplimentary ? " · licença de teste, sem cobrança" : ""}
           </CardDescription>
           {usage?.entitlementSource === "admin" && (
             <p className="text-sm text-muted-foreground">

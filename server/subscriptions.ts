@@ -1,4 +1,4 @@
-import { eq, and, or, desc, gte, inArray, sql } from "drizzle-orm";
+import { eq, and, or, desc, gte, inArray, lte, sql } from "drizzle-orm";
 import {
   subscriptionPlans,
   subscriptions,
@@ -109,8 +109,8 @@ export async function getSubscriptionWithPlan(userId: number) {
 const BUSINESS_GRANT_FLAG = "grant_business_existing_users_2026_12_11";
 
 /**
- * Uma vez só: quem já tem conta ganha o plano Business, sem cobrança no Stripe.
- * Quem se cadastrar depois não entra. Se o plano ainda não existir, tenta na próxima subida.
+ * Cria a assinatura Business, sem cobrança, só para as contas que já existiam
+ * quando a liberação foi registrada. Cadastros posteriores não recebem.
  */
 export async function grantBusinessToExistingUsersOnce() {
   const db = await getDb();
@@ -122,11 +122,6 @@ export async function grantBusinessToExistingUsersOnce() {
       applied_at timestamp NOT NULL DEFAULT NOW()
     )
   `);
-  const flagged = await db.execute(sql`SELECT 1 AS ok FROM app_flags WHERE name = ${BUSINESS_GRANT_FLAG}`);
-  if ((flagged.rows as unknown[]).length > 0) {
-    console.log("[Auto-Migrate] Business já estava liberado para os usuários existentes");
-    return;
-  }
 
   const plan = await getPlanByName("business");
   if (!plan) {
@@ -134,8 +129,21 @@ export async function grantBusinessToExistingUsersOnce() {
     return;
   }
 
-  const allUsers = await db.select({ id: users.id }).from(users);
-  const entitled = await getEntitledSubscriptionsWithPlan(allUsers.map((u) => u.id));
+  const flagged = await db.execute(sql`SELECT applied_at FROM app_flags WHERE name = ${BUSINESS_GRANT_FLAG}`);
+  let appliedAt = (flagged.rows as { applied_at: Date }[])[0]?.applied_at;
+  if (!appliedAt) {
+    const inserted = await db.execute(
+      sql`INSERT INTO app_flags (name, applied_at) VALUES (${BUSINESS_GRANT_FLAG}, NOW()) RETURNING applied_at`
+    );
+    appliedAt = (inserted.rows as { applied_at: Date }[])[0]?.applied_at;
+  }
+  if (!appliedAt) return;
+
+  const eligible = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(lte(users.createdAt, new Date(appliedAt)));
+  const entitled = await getEntitledSubscriptionsWithPlan(eligible.map((u) => u.id));
   const covered = new Set(
     entitled
       .filter((row) => (row.plan?.priceMonthly ?? -1) >= (plan.priceMonthly ?? 0))
@@ -146,7 +154,7 @@ export async function grantBusinessToExistingUsersOnce() {
   const end = new Date(start);
   end.setFullYear(end.getFullYear() + 10);
   let granted = 0;
-  for (const user of allUsers) {
+  for (const user of eligible) {
     if (covered.has(user.id)) continue;
     await createSubscription({
       userId: user.id,
@@ -161,8 +169,9 @@ export async function grantBusinessToExistingUsersOnce() {
     granted++;
   }
 
-  await db.execute(sql`INSERT INTO app_flags (name) VALUES (${BUSINESS_GRANT_FLAG}) ON CONFLICT (name) DO NOTHING`);
-  console.log(`[Auto-Migrate] Business liberado para ${granted} usuário(s) já cadastrado(s)`);
+  console.log(
+    `[Auto-Migrate] Business de teste: ${granted} assinatura(s) criada(s) para contas anteriores a ${new Date(appliedAt).toISOString()}`
+  );
 }
 
 export async function createSubscription(data: InsertSubscription) {
