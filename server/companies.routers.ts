@@ -6,20 +6,12 @@ import * as knowledgeDb from "./knowledge-db";
 import { getUserByEmail } from "./db";
 import { guardCompanyAccess, guardCompanyAdmin, guardCompanyOwner } from "./_core/tenant-guard";
 import { ENV } from "./_core/env";
-import { escapeHtml, sendMail } from "./_core/mailer";
+import { escapeHtml, renderEmail, sendMail } from "./_core/mailer";
 import * as subscriptionDb from "./subscriptions";
 
 const LAST_ADMIN_MESSAGE = "A empresa precisa ter pelo menos 1 administrador. Promova outro membro antes.";
 
 const ROLE_NAMES = { owner: "proprietário", admin: "administrador", member: "membro" } as const;
-
-function emailLayout(paragraphs: string[], cta: { label: string; url: string }) {
-  return `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1f2937;max-width:520px">
-${paragraphs.map((p) => `<p>${p}</p>`).join("\n")}
-<p><a href="${cta.url}" style="display:inline-block;background:#0078d4;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">${cta.label}</a></p>
-<p style="font-size:13px;color:#6b7280">Se o botão não funcionar, copie este link: ${cta.url}</p>
-</div>`;
-}
 
 async function sendInviteEmail(
   invite: { email: string; token: string; role: keyof typeof ROLE_NAMES },
@@ -31,16 +23,18 @@ async function sendInviteEmail(
   return sendMail({
     to: invite.email,
     idempotencyKey: `company-invite/${invite.token}/${Date.now()}`,
-    subject: `${inviterName} convidou você para ${companyName} no Story Teller`,
+    subject: `Bem-vindo ao Story Teller — ${companyName}`,
     text: `${inviterName} convidou você para entrar na empresa ${companyName} no Story Teller como ${role}.\n\nCrie sua conta com este email para entrar automaticamente: ${url}\n\nSua conta terá a sua própria assinatura (começa no plano gratuito).`,
-    html: emailLayout(
-      [
-        `<strong>${escapeHtml(inviterName)}</strong> convidou você para entrar na empresa <strong>${escapeHtml(companyName)}</strong> no Story Teller como ${role}.`,
-        `Crie sua conta com este email (${escapeHtml(invite.email)}) e você entra na empresa automaticamente.`,
-        `Sua conta terá a sua própria assinatura e começa no plano gratuito.`,
+    html: renderEmail({
+      title: `Bem-vindo à ${companyName}`,
+      preheader: `${inviterName} convidou você para o Story Teller.`,
+      paragraphs: [
+        `<strong>${escapeHtml(inviterName)}</strong> convidou você para entrar na empresa <strong>${escapeHtml(companyName)}</strong> como ${role}.`,
+        `Crie sua conta com o email <strong>${escapeHtml(invite.email)}</strong>. Assim que o cadastro terminar, você já faz parte da empresa.`,
+        `Sua conta tem a própria assinatura e começa no plano gratuito.`,
       ],
-      { label: "Criar minha conta", url }
-    ),
+      cta: { label: "Criar minha conta", url },
+    }),
   });
 }
 
@@ -49,12 +43,17 @@ async function sendAddedEmail(email: string, companyName: string, inviterName: s
   return sendMail({
     to: email,
     idempotencyKey: `company-member-added/${email}/${Date.now()}`,
-    subject: `Você agora faz parte de ${companyName} no Story Teller`,
+    subject: `Bem-vindo à ${companyName} no Story Teller`,
     text: `${inviterName} adicionou você à empresa ${companyName} no Story Teller. Entre para acessar: ${url}`,
-    html: emailLayout(
-      [`<strong>${escapeHtml(inviterName)}</strong> adicionou você à empresa <strong>${escapeHtml(companyName)}</strong> no Story Teller.`],
-      { label: "Entrar no Story Teller", url }
-    ),
+    html: renderEmail({
+      title: `Você entrou em ${companyName}`,
+      preheader: `${inviterName} adicionou você à empresa no Story Teller.`,
+      paragraphs: [
+        `<strong>${escapeHtml(inviterName)}</strong> adicionou você à empresa <strong>${escapeHtml(companyName)}</strong>.`,
+        `Entre com o seu email para acessar a base de conhecimento, o chat e a geração de histórias.`,
+      ],
+      cta: { label: "Entrar no Story Teller", url },
+    }),
   });
 }
 

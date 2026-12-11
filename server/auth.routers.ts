@@ -9,7 +9,7 @@ import { users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import crypto from "crypto";
 import { acceptPendingInvitesForUser } from "./knowledge-db";
-import { sendMail } from "./_core/mailer";
+import { renderEmail, sendMail } from "./_core/mailer";
 
 const JWT_SECRET = new TextEncoder().encode(ENV.cookieSecret);
 
@@ -195,11 +195,21 @@ export const authRouter = router({
       console.log(`   Link: ${resetLink}`);
       console.log(`   Expira em: ${expiresAt.toLocaleString()}\n`);
 
+      const expiresLabel = expiresAt.toLocaleString("pt-BR");
       await sendMail({
         to: user.email,
-        subject: "Reset de senha - Story Teller",
-        text: `Você solicitou resetar sua senha. Acesse este link para criar uma nova senha (expira em ${expiresAt.toLocaleString()}): ${resetLink}`,
-        html: `<p>Você solicitou resetar sua senha. Clique no link abaixo para criar uma nova senha (expira em ${expiresAt.toLocaleString()}):</p><p><a href="${resetLink}">${resetLink}</a></p>`,
+        subject: "Redefina sua senha do Story Teller",
+        text: `Você pediu para criar uma nova senha no Story Teller. O link vale até ${expiresLabel}: ${resetLink}\n\nSe você não pediu isso, ignore este email.`,
+        html: renderEmail({
+          title: "Crie uma nova senha",
+          preheader: "O link para redefinir sua senha vale por 1 hora.",
+          paragraphs: [
+            "Recebemos um pedido para redefinir a senha da sua conta no Story Teller.",
+            `Este link vale até <strong>${expiresLabel}</strong>. Depois disso, peça um novo.`,
+          ],
+          cta: { label: "Criar nova senha", url: resetLink },
+          note: "Se você não pediu esta alteração, ignore este email. Sua senha continua a mesma.",
+        }),
         idempotencyKey: `password-reset/${token}`,
       });
 
