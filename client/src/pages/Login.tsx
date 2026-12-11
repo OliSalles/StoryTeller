@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -17,42 +17,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Eye, EyeOff } from "lucide-react";
 import { usePageSeo } from "@/hooks/usePageSeo";
 
-// No localStorage ficam só a preferência e o último email lembrado, que volta no campo de email.
-// As senhas ficam no gerenciador de senhas do navegador (Credential Management API),
-// nunca no localStorage, onde qualquer script da página conseguiria lê-las.
+// Email e senha do último login com "Lembrar meus dados" ficam neste navegador
+// e voltam preenchidos nos dois campos. A lista antiga só tinha o email.
 const REMEMBER_KEY = "st_lembrar_dados";
+const SAVED_LOGIN_KEY = "st_login_lembrado";
 const SAVED_ACCOUNTS_KEY = "st_contas_lembradas";
-const MAX_SAVED_ACCOUNTS = 8;
-
-function readSavedAccounts(): string[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((e): e is string => typeof e === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeSavedAccounts(accounts: string[]) {
-  try {
-    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {
-    // ignorar
-  }
-}
-
-type PasswordCredentialCtor = new (data: {
-  id: string;
-  password: string;
-  name?: string;
-}) => Credential;
-
-function getPasswordCredentialCtor(): PasswordCredentialCtor | null {
-  if (typeof window === "undefined" || !navigator.credentials) return null;
-  const ctor = (window as unknown as { PasswordCredential?: PasswordCredentialCtor })
-    .PasswordCredential;
-  return ctor ?? null;
-}
 
 function readRememberPreference(): boolean {
   try {
@@ -62,10 +31,38 @@ function readRememberPreference(): boolean {
   }
 }
 
+function readSavedLogin(): { email: string; password: string } | null {
+  try {
+    const raw = localStorage.getItem(SAVED_LOGIN_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { email?: unknown; password?: unknown };
+      if (typeof parsed.email === "string" && parsed.email) {
+        return { email: parsed.email, password: typeof parsed.password === "string" ? parsed.password : "" };
+      }
+    }
+    const legacy = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) ?? "[]");
+    const email = Array.isArray(legacy) ? legacy.find((e): e is string => typeof e === "string") : "";
+    return email ? { email, password: "" } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedLogin(login: { email: string; password: string } | null) {
+  try {
+    if (login) localStorage.setItem(SAVED_LOGIN_KEY, JSON.stringify(login));
+    else localStorage.removeItem(SAVED_LOGIN_KEY);
+    localStorage.removeItem(SAVED_ACCOUNTS_KEY);
+  } catch {
+    // ignorar
+  }
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
-  const [email, setEmail] = useState(() => (readRememberPreference() ? readSavedAccounts()[0] ?? "" : ""));
-  const [password, setPassword] = useState("");
+  const remembered = readRememberPreference() ? readSavedLogin() : null;
+  const [email, setEmail] = useState(remembered?.email ?? "");
+  const [password, setPassword] = useState(remembered?.password ?? "");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState<boolean>(readRememberPreference);
   const [error, setError] = useState("");
@@ -77,54 +74,23 @@ export default function Login() {
     path: "/login",
   });
 
-  // Preenche email e senha salvos no navegador, quando o usuário pediu para lembrar
-  useEffect(() => {
-    if (!remember || !getPasswordCredentialCtor()) return;
-    let cancelled = false;
-    navigator.credentials
-      .get({ password: true, mediation: "optional" } as CredentialRequestOptions)
-      .then(cred => {
-        const saved = cred as (Credential & { password?: string }) | null;
-        if (cancelled || !saved || saved.type !== "password" || !saved.password) return;
-        setEmail(current => current || saved.id);
-        setPassword(current => current || saved.password || "");
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // Só na abertura da página
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const saveCredentials = async (loginEmail: string, loginPassword: string) => {
+  const saveCredentials = (loginEmail: string, loginPassword: string) => {
     try {
       localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
     } catch {
       // ignorar
     }
-    const normalized = loginEmail.trim().toLowerCase();
-    const others = readSavedAccounts().filter(a => a !== normalized);
-    writeSavedAccounts(remember ? [normalized, ...others].slice(0, MAX_SAVED_ACCOUNTS) : others);
-    const Ctor = getPasswordCredentialCtor();
-    if (!Ctor) return;
-    try {
-      if (remember) {
-        await navigator.credentials.store(
-          new Ctor({ id: loginEmail, password: loginPassword, name: loginEmail })
-        );
-      } else {
-        await navigator.credentials.preventSilentAccess();
-      }
-    } catch {
-      // Navegador recusou ou não suporta, segue o login normalmente
+    if (remember) {
+      writeSavedLogin({ email: loginEmail.trim().toLowerCase(), password: loginPassword });
+    } else {
+      writeSavedLogin(null);
     }
   };
 
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: async (_data, variables) => {
       // Pedir ao navegador para lembrar email e senha (se marcado)
-      await saveCredentials(variables.email, variables.password);
+      saveCredentials(variables.email, variables.password);
       // Invalidar cache do usuário
       await utils.auth.me.invalidate();
       // Redirecionar com reload para garantir que o cookie seja lido
