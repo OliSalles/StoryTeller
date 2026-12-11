@@ -336,6 +336,20 @@ const COMPANY_INVITES_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS company_invites_pending_uq ON company_invites(company_id, email) WHERE accepted_at IS NULL`,
 ];
 
+const PASSWORD_RESET_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_token ON password_reset_tokens(token)`,
+  `CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at)`,
+];
+
 /** Executa statements idempotentes um a um; falhas viram aviso sem derrubar o servidor */
 async function runStatements(label: string, statements: string[]): Promise<void> {
   const db = await getDb();
@@ -384,6 +398,7 @@ export async function runAutoMigrations(): Promise<void> {
       await runStatements('Convites de empresa', COMPANY_INVITES_STATEMENTS);
     }
 
+    await runStatements('Tokens de reset de senha', PASSWORD_RESET_STATEMENTS);
     await grantBusinessToExistingUsersOnce();
 
     console.log('[Auto-Migrate] ✅ All migrations completed successfully');
