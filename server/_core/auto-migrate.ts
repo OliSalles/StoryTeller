@@ -5,6 +5,7 @@
  */
 
 import { getDb } from '../db';
+import { grantBusinessToExistingUsersOnce } from '../subscriptions';
 import { sql } from 'drizzle-orm';
 import { readFile } from 'fs/promises';
 import path from 'path';
@@ -335,49 +336,6 @@ const COMPANY_INVITES_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS company_invites_pending_uq ON company_invites(company_id, email) WHERE accepted_at IS NULL`,
 ];
 
-/**
- * Uma vez só: usuários que já existem ganham o plano Business, sem cobrança no Stripe.
- * Quem se cadastrar depois desta execução não entra. Se o plano Business ainda não existir, tenta de novo na próxima subida.
- */
-const GRANT_BUSINESS_TO_EXISTING_USERS = [
-  `CREATE TABLE IF NOT EXISTS app_flags (
-    name text PRIMARY KEY,
-    applied_at timestamp NOT NULL DEFAULT NOW()
-  )`,
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM app_flags WHERE name = 'grant_business_existing_users_2026_12_11') THEN
-    RETURN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM subscription_plans WHERE name = 'business') THEN
-    RAISE EXCEPTION 'plano business ainda não existe';
-  END IF;
-
-  INSERT INTO subscriptions (
-    user_id, plan_id, status, billing_cycle,
-    current_period_start, current_period_end,
-    cancel_at_period_end, tokens_used_this_period,
-    created_at, updated_at
-  )
-  SELECT
-    u.id, p.id, 'active', 'yearly',
-    NOW(), NOW() + INTERVAL '10 years',
-    false, 0, NOW(), NOW()
-  FROM users u
-  JOIN subscription_plans p ON p.name = 'business'
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM subscriptions s
-    JOIN subscription_plans sp ON sp.id = s.plan_id
-    WHERE s.user_id = u.id
-      AND s.status IN ('active', 'trialing')
-      AND COALESCE(sp.price_monthly, 0) >= COALESCE(p.price_monthly, 0)
-  );
-
-  INSERT INTO app_flags (name) VALUES ('grant_business_existing_users_2026_12_11');
-END $$`,
-];
-
 /** Executa statements idempotentes um a um; falhas viram aviso sem derrubar o servidor */
 async function runStatements(label: string, statements: string[]): Promise<void> {
   const db = await getDb();
@@ -421,13 +379,12 @@ export async function runAutoMigrations(): Promise<void> {
     if (!migrationResult.success) {
       console.error('[Auto-Migrate] ❌ Migration failed:', migrationResult.error);
       console.warn('[Auto-Migrate] ⚠️  Knowledge base features may not work properly');
-      // Don't crash the app - existing features should work
-      return;
+    } else {
+      await runStatements('Azure DevOps vinculado às empresas', AZURE_COMPANY_STATEMENTS);
+      await runStatements('Convites de empresa', COMPANY_INVITES_STATEMENTS);
     }
 
-    await runStatements('Azure DevOps vinculado às empresas', AZURE_COMPANY_STATEMENTS);
-    await runStatements('Convites de empresa', COMPANY_INVITES_STATEMENTS);
-    await runStatements('Business para usuários já cadastrados', GRANT_BUSINESS_TO_EXISTING_USERS);
+    await grantBusinessToExistingUsersOnce();
 
     console.log('[Auto-Migrate] ✅ All migrations completed successfully');
   } catch (error: any) {

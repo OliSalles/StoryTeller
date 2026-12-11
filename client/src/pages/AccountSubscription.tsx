@@ -82,9 +82,10 @@ function CurrentPlan({ onSeePlans }: { onSeePlans: () => void }) {
     );
   }
 
-  const isFreePlan = !subscription || !subscription.subscription;
   const plan = subscription?.plan;
   const sub = subscription?.subscription;
+  const isFreePlan = !plan || plan.name === "free";
+  const isComplimentary = Boolean(sub && !sub.stripeCustomerId && !sub.stripeSubscriptionId);
 
   // Verificar se é uma assinatura de teste manual (não tem Stripe real)
   const isManualTestSubscription =
@@ -132,7 +133,8 @@ function CurrentPlan({ onSeePlans }: { onSeePlans: () => void }) {
             )}
           </CardTitle>
           <CardDescription>
-            {isFreePlan ? "Você está no plano gratuito" : plan?.displayName}
+            {isFreePlan ? "Você está no plano gratuito" : plan.displayName}
+            {isComplimentary ? " · liberado sem cobrança" : ""}
           </CardDescription>
           {usage?.entitlementSource === "admin" && (
             <p className="text-sm text-muted-foreground">
@@ -147,7 +149,7 @@ function CurrentPlan({ onSeePlans }: { onSeePlans: () => void }) {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          {!isFreePlan && sub && (
+          {!isFreePlan && sub && !isComplimentary && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -178,7 +180,7 @@ function CurrentPlan({ onSeePlans }: { onSeePlans: () => void }) {
           <div className="flex gap-3">
             {isFreePlan ? (
               <Button onClick={onSeePlans}>Fazer Upgrade</Button>
-            ) : isManualTestSubscription ? (
+            ) : isComplimentary ? null : isManualTestSubscription ? (
               <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3">
                 <p className="text-sm text-blue-600 dark:text-blue-400">
                   ℹ️ Esta é uma assinatura de teste criada manualmente. Para

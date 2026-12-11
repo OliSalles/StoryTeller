@@ -114,6 +114,12 @@ export function PricingPlans({ embedded = false }: { embedded?: boolean }) {
   // Determinar plano atual e próximo plano
   const currentPlanName = currentSubscription?.plan?.name || "free";
   const currentBillingCycle = currentSubscription?.subscription?.billingCycle;
+  const isComplimentary = Boolean(
+    currentSubscription?.subscription &&
+      !currentSubscription.subscription.stripeCustomerId &&
+      !currentSubscription.subscription.stripeSubscriptionId &&
+      currentPlanName !== "free"
+  );
 
   const getNextPlanName = (current: string) => {
     if (current === "free") return "pro";
@@ -132,17 +138,19 @@ export function PricingPlans({ embedded = false }: { embedded?: boolean }) {
         )}
 
         {/* Mensagem personalizada se já tiver um plano */}
-        {currentSubscription?.subscription &&
-        currentSubscription?.plan &&
-        nextPlanName ? (
+        {currentSubscription?.plan && currentPlanName !== "free" ? (
           <div className="max-w-2xl mx-auto mb-6">
             <div className="bg-gradient-to-r from-primary/10 to-purple-500/10 border border-primary/20 rounded-lg p-4">
               <p className="text-sm font-medium text-primary mb-1">
                 Você está no plano {currentSubscription.plan.displayName}
               </p>
-              <p className="text-sm text-muted-foreground">
-                Faça upgrade para ter mais tokens e recursos avançados! 🚀
-              </p>
+              {nextPlanName ? (
+                <p className="text-sm text-muted-foreground">
+                  Faça upgrade para ter mais tokens e recursos avançados! 🚀
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">Este é o plano mais completo.</p>
+              )}
             </div>
           </div>
         ) : (
@@ -194,9 +202,9 @@ export function PricingPlans({ embedded = false }: { embedded?: boolean }) {
             // Gratuito não tem assinatura: é o atual de quem não tem plano pago
             const isMyPlan = plan.name === currentPlanName;
             const isCurrentPlan =
-              isMyPlan && (plan.name === "free" || currentBillingCycle === billingCycle);
+              isMyPlan && (plan.name === "free" || isComplimentary || currentBillingCycle === billingCycle);
             const isSamePlanDifferentCycle =
-              isMyPlan && plan.name !== "free" && currentBillingCycle !== billingCycle;
+              isMyPlan && !isComplimentary && plan.name !== "free" && currentBillingCycle !== billingCycle;
             const isNextPlan = plan.name === nextPlanName;
             const price =
               billingCycle === "monthly" ? plan.priceMonthly : plan.priceYearly;
