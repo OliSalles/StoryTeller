@@ -8,7 +8,8 @@ import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { toast } from "sonner";
-import { ArrowLeft, FileText, Upload, Database, RefreshCw, Trash2, Eye, Search, Wrench, Plug, Lock } from "lucide-react";
+import { ArrowLeft, FileText, Upload, Database, RefreshCw, Trash2, Eye, Search, Wrench, Plug, Lock, Download } from "lucide-react";
+import { exportFileName } from "@shared/chat-export";
 import { Link } from "wouter";
 import { KnowledgeConnections } from "../components/KnowledgeConnections";
 import { AzureWorkItemsImport } from "../components/AzureWorkItemsImport";
@@ -31,6 +32,7 @@ export function KnowledgeBase() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [viewing, setViewing] = useState<{ id: number; name: string } | null>(null);
   const [uploadTechDebt, setUploadTechDebt] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const utils = trpc.useUtils();
   
@@ -167,7 +169,8 @@ export function KnowledgeBase() {
   return (
     <div className="space-y-4">
         {/* Azure DevOps style header */}
-        <div>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
           <Link
             href={currentCompany ? `/company/${currentCompany.id}` : "/company/settings"}
             className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
@@ -187,6 +190,32 @@ export function KnowledgeBase() {
               "Gerencie as fontes de conhecimento da empresa"
             )}
           </p>
+          </div>
+          <Button
+            variant="outline"
+            disabled={exporting || isLoading || (sources?.length ?? 0) === 0}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                const data = await utils.knowledge.exportBase.fetch();
+                const blob = new Blob([data.markdown], { type: "text/markdown;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = exportFileName(`base-${data.companyName}`, "md");
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                toast.success("Base de conhecimento exportada");
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Não foi possível exportar a base");
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            {exporting ? "Exportando..." : "Exportar base"}
+          </Button>
         </div>
 
         {settings && !canManage && (

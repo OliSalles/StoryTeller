@@ -305,6 +305,22 @@ export const knowledgeRouter = router({
     }),
 
   /**
+   * Exporta o texto indexado da base da empresa ativa. Qualquer membro pode baixar.
+   * Não inclui tokens, embeddings nem metadados secretos.
+   */
+  exportBase: tenantProcedure.query(async ({ ctx }) => {
+    const company = await knowledgeDb.getCompanyById(ctx.tenant.companyId);
+    const sources = await knowledgeDb.getKnowledgeSourcesByCompanyId(ctx.tenant.companyId);
+    const chunks = await knowledgeDb.getKnowledgeChunksByCompanyId(ctx.tenant.companyId);
+    const { knowledgeBaseToMarkdown } = await import("../shared/knowledge-export");
+    const companyName = company?.name ?? "Empresa";
+    return {
+      companyName,
+      markdown: knowledgeBaseToMarkdown(companyName, sources, chunks),
+    };
+  }),
+
+  /**
    * List knowledge sources for company
    */
   listSources: tenantProcedure

@@ -555,6 +555,23 @@ export async function getKnowledgeChunksBySourceId(sourceId: number) {
     .orderBy(knowledgeChunks.chunkIndex);
 }
 
+/** Trechos da empresa, sem embeddings, para exportar a base */
+export async function getKnowledgeChunksByCompanyId(companyId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select({
+      sourceId: knowledgeChunks.sourceId,
+      chunkIndex: knowledgeChunks.chunkIndex,
+      content: knowledgeChunks.content,
+      metadata: knowledgeChunks.metadata,
+    })
+    .from(knowledgeChunks)
+    .where(eq(knowledgeChunks.companyId, companyId))
+    .orderBy(knowledgeChunks.sourceId, knowledgeChunks.chunkIndex);
+}
+
 /**
  * Count chunks per source for a company (read only, single query)
  */
